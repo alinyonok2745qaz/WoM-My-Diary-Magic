@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Трекер успеваемости WoM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Стили таблиц, максимально близкие к структуре со скриншота */
+    .tracker-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 460px;
+    }
+    .tracker-table th,
+    .tracker-table td {
+      border: 1.5px solid #1f2937;
+      text-align: center;
+      vertical-align: middle;
+    }
+    .tracker-table th.subject-col-head {
+      background-color: #dce6f2;
+      color: #111827;
+      font-weight: 700;
+      padding: 10px 12px;
+      font-size: 14px;
+      min-width: 175px;
+    }
+    .tracker-table th.dz-head {
+      background-color: #e6b8b7;
+      color: #111827;
+      font-weight: 700;
+      padding: 10px 6px;
+      font-size: 13px;
+      width: 72px;
+    }
+    .tracker-table td.subject-cell {
+      background-color: #dce6f2;
+      color: #111827;
+      font-weight: 700;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .tracker-table td.data-cell {
+      background-color: #ffffff;
+      height: 44px;
+      padding: 4px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+      font-size: 12px;
+      font-weight: 600;
+      user-select: none;
+    }
+    .tracker-table td.data-cell:hover {
+      box-shadow: inset 0 0 0 2px #f59e0b;
+      background-color: #fffbeb;
+    }
+
+    /* Цветовая подсветка статусов */
+    .tracker-table td.status-plus {
+      background-color: #dcfce7 !important;
+      color: #166534;
+    }
+    .tracker-table td.status-ol {
+      background-color: #dbeafe !important;
+      color: #1e40af;
+    }
+    .tracker-table td.status-ot {
+      background-color: #fef3c7 !important;
+      color: #92400e;
+    }
+    .tracker-table td.status-minus {
+      background-color: #fee2e2 !important;
+      color: #991b1b;
+    }
+
+    /* Плавный скролл для таблиц на мобильных */
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: 0.75rem;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- ОСНОВНОЙ КОНТЕЙНЕР -->
+  <div class="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 flex-1 flex flex-col gap-5">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+    <header class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            Трекер успеваемости WoM
+          </h1>
+          <div class="flex items-center gap-2 mt-1">
+            <span class="text-xs font-medium text-slate-500">Текущий курс:</span>
+            <span id="currentCourseBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+              Не выбран
+            </span>
+          </div>
+        </div>
+
+        <!-- Разделитель -->
+        <div class="hidden sm:block h-10 w-px bg-slate-200"></div>
+
+        <!-- ОБЩИЙ СЧЁТ БАЛЛОВ -->
+        <div class="bg-amber-50 border border-amber-300 rounded-xl px-4 py-2 flex items-baseline gap-2.5 shadow-inner">
+          <span class="text-xs font-semibold uppercase tracking-wider text-amber-800">Общий счёт:</span>
+          <span id="totalPointsDisplay" class="text-3xl sm:text-4xl font-extrabold text-amber-700 leading-none">0</span>
+          <span class="text-xs font-semibold text-amber-800">баллов</span>
+        </div>
+      </div>
+
+      <!-- КНОПКИ УПРАВЛЕНИЯ -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="changeCourseBtn" type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-white transition shadow-sm cursor-pointer">
+          Сменить курс
+        </button>
+        <button id="resetAllBtn" type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white transition shadow-sm cursor-pointer">
+          Сбросить всё
+        </button>
+      </div>
+    </header>
+
+    <!-- ДВЕ ТАБЛИЦЫ РЯДОМ (на ПК) И ДРУГ ПОД ДРУГОМ (на телефоне) -->
+    <main class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <!-- Левая таблица: Дз 1..Дз 5 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4">
+        <div class="flex items-center justify-between mb-2.5 px-1">
+          <h2 class="text-sm font-bold uppercase tracking-wide text-slate-700">Домашние задания</h2>
+          <span class="text-xs text-slate-500">Нажмите на ячейку для редактирования</span>
+        </div>
+        <div class="table-scroll">
+          <table class="tracker-table" id="dzTable">
+            <thead>
+              <tr>
+                <th class="subject-col-head">Предметы</th>
+                <th class="dz-head">Дз 1</th>
+                <th class="dz-head">Дз 2</th>
+                <th class="dz-head">Дз 3</th>
+                <th class="dz-head">Дз 4</th>
+                <th class="dz-head">Дз 5</th>
+              </tr>
+            </thead>
+            <tbody id="dzTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Правая таблица: Л1..Л5 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4">
+        <div class="flex items-center justify-between mb-2.5 px-1">
+          <h2 class="text-sm font-bold uppercase tracking-wide text-slate-700">Лекции</h2>
+          <span class="text-xs text-slate-500">Нажмите на ячейку для редактирования</span>
+        </div>
+        <div class="table-scroll">
+          <table class="tracker-table" id="lecTable">
+            <thead>
+              <tr>
+                <th class="subject-col-head">Предметы</th>
+                <th class="dz-head">Л1</th>
+                <th class="dz-head">Л2</th>
+                <th class="dz-head">Л3</th>
+                <th class="dz-head">Л4</th>
+                <th class="dz-head">Л5</th>
+              </tr>
+            </thead>
+            <tbody id="lecTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- ЖЁЛТАЯ ПЛАШКА «НАПОМИНАЛКА!» (как на скриншоте) -->
+    <footer class="mt-auto">
+      <div class="rounded-xl overflow-hidden border-[1.5px] border-slate-800 shadow-sm flex flex-col md:flex-row text-sm">
+        <div class="bg-[#dce6f2] text-slate-900 font-bold px-5 py-3 flex items-center justify-center md:min-w-[160px] border-b md:border-b-0 md:border-r-[1.5px] border-slate-800">
+          Напоминалка!
+        </div>
+        <div class="bg-[#ffff00] text-slate-900 flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/30">
+          <div class="px-3.5 py-2.5 flex items-center justify-center text-center font-medium">
+            Посещение онлайн лекции - <span class="font-bold ml-1">ОЛ+</span>
+          </div>
+          <div class="px-3.5 py-2.5 flex items-center justify-center text-center font-medium">
+            Отработка по онлайн лекции <span class="font-bold ml-1">ОТ+</span>
+          </div>
+          <div class="px-3.5 py-2.5 flex items-center justify-center text-center font-medium">
+            Сделали что-либо/посетили лекцию оффлайн <span class="font-bold ml-1">"+"</span>
+          </div>
+          <div class="px-3.5 py-2.5 flex items-center justify-center text-center font-medium">
+            Не решились сделать/и другие причины невыполнения <span class="font-bold ml-1">"-"</span>
+          </div>
+        </div>
+      </div>
+      <p class="text-center text-xs text-slate-500 mt-3">
+        Все изменения автоматически сохраняются в памяти вашего браузера.
+      </p>
+    </footer>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: ВЫБОР КУРСА (при первом входе или смене курса) -->
+  <div id="courseModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6">
+      <h2 class="text-2xl font-extrabold text-slate-900 text-center">Выберите ваш курс</h2>
+      <p id="courseModalHint" class="text-sm text-slate-600 text-center mt-2">
+        Список предметов в таблицах будет автоматически подобран под выбранный курс.
+      </p>
+      <div class="grid grid-cols-1 gap-2.5 mt-5">
+        <button type="button" data-course="1" class="course-option-btn w-full py-3 px-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-slate-800 transition text-left flex items-center justify-between cursor-pointer">
+          <span>1 курс</span>
+          <span class="text-xs font-medium text-slate-500">9 предметов</span>
+        </button>
+        <button type="button" data-course="2" class="course-option-btn w-full py-3 px-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-slate-800 transition text-left flex items-center justify-between cursor-pointer">
+          <span>2 курс</span>
+          <span class="text-xs font-medium text-slate-500">8 предметов</span>
+        </button>
+        <button type="button" data-course="3" class="course-option-btn w-full py-3 px-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-slate-800 transition text-left flex items-center justify-between cursor-pointer">
+          <span>3 курс</span>
+          <span class="text-xs font-medium text-slate-500">11 предметов</span>
+        </button>
+        <button type="button" data-course="4" class="course-option-btn w-full py-3 px-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-slate-800 transition text-left flex items-center justify-between cursor-pointer">
+          <span>4 курс</span>
+          <span class="text-xs font-medium text-slate-500">11 предметов</span>
+        </button>
+        <button type="button" data-course="5" class="course-option-btn w-full py-3 px-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-slate-800 transition text-left flex items-center justify-between cursor-pointer">
+          <span>5 курс</span>
+          <span class="text-xs font-medium text-slate-500">11 предметов</span>
+        </button>
+      </div>
+      <button id="cancelCourseModalBtn" type="button" class="mt-4 w-full py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition hidden cursor-pointer">
+        Отмена
+      </button>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ЯЧЕЙКИ -->
+  <div id="cellModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="cellModalTitle" class="text-lg font-extrabold text-slate-900">Редактирование ячейки</h3>
+          <p id="cellModalSubtitle" class="text-sm text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="closeCellModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 py-1 rounded-lg cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <div class="mt-5">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+          Выберите статус
+        </label>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="statusButtonsGroup">
+          <button type="button" data-status="" class="status-choice-btn py-2.5 px-3 rounded-xl border-2 border-slate-200 text-sm font-semibold text-slate-700 transition cursor-pointer">
+            Пусто
+          </button>
+          <button type="button" data-status="+" class="status-choice-btn py-2.5 px-3 rounded-xl border-2 border-slate-200 text-sm font-bold text-emerald-700 transition cursor-pointer">
+            +
+          </button>
+          <button type="button" data-status="ОЛ+" class="status-choice-btn py-2.5 px-3 rounded-xl border-2 border-slate-200 text-sm font-bold text-blue-700 transition cursor-pointer">
+            ОЛ+
+          </button>
+          <button type="button" data-status="ОТ+" class="status-choice-btn py-2.5 px-3 rounded-xl border-2 border-slate-200 text-sm font-bold text-amber-700 transition cursor-pointer">
+            ОТ+
+          </button>
+          <button type="button" data-status="-" class="status-choice-btn py-2.5 px-3 rounded-xl border-2 border-slate-200 text-sm font-bold text-rose-700 transition col-span-2 sm:col-span-2 cursor-pointer">
+            - (не выполнено)
+          </button>
+        </div>
+      </div>
+
+      <!-- ПОЛЕ ВВОДА БАЛЛОВ -->
+      <div id="pointsFieldWrapper" class="mt-5 hidden">
+        <label for="cellPointsInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+          Количество баллов за работу
+        </label>
+        <input id="cellPointsInput" type="number" min="0" step="1" placeholder="Например, 10 или 15"
+          class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none text-base font-semibold text-slate-900" />
+        <p class="text-xs text-slate-500 mt-1.5">Баллы автоматически прибавятся к общему счёту сверху.</p>
+      </div>
+
+      <div id="minusNote" class="mt-5 hidden bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 text-xs font-medium text-rose-700">
+        При статусе «-» баллы не начисляются и не отнимаются.
+      </div>
+
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button id="cancelCellEditBtn" type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+          Отмена
+        </button>
+        <button id="saveCellEditBtn" type="button"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition shadow-sm cursor-pointer">
+          Сохранить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ (вместо confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 text-center">
+      <h3 id="confirmModalTitle" class="text-lg font-extrabold text-slate-900">Подтверждение</h3>
+      <p id="confirmModalText" class="text-sm text-slate-600 mt-2"></p>
+      <div class="mt-6 flex items-center justify-center gap-3">
+        <button id="confirmCancelBtn" type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+          Отмена
+        </button>
+        <button id="confirmOkBtn" type="button"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-500 transition cursor-pointer">
+          Да, подтвердить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Ключ для хранения данных в localStorage
+    const STORAGE_KEY = 'wom_academic_tracker_v1';
+
+    // Списки предметов по курсам (строго по заданию)
+    const SUBJECTS_BY_COURSE = {
+      1: [
+        'Мастерство Ролевого Отыгрыша',
+        'Трансфигурация',
+        'Заклинания',
+        'Зельеварение',
+        'История Магии',
+        'Травология',
+        'ЗоТИ',
+        'Астрономия',
+        'Полёты на Метле'
+      ],
+      2: [
+        'Мастерство Ролевого Отыгрыша',
+        'Трансфигурация',
+        'Заклинания',
+        'Зельеварение',
+        'История Магии',
+        'Травология',
+        'ЗоТИ',
+        'Астрономия'
+      ],
+      3: [
+        'Трансфигурация',
+        'Заклинания',
+        'Зельеварение',
+        'История Магии',
+        'Травология',
+        'ЗоТИ',
+        'Астрономия',
+        'Прорицания',
+        'УзМС',
+        'Древние Руны',
+        'Нумерология'
+      ],
+      4: [
+        'Трансфигурация',
+        'Заклинания',
+        'Зельеварение',
+        'История Магии',
+        'Травология',
+        'ЗоТИ',
+        'Астрономия',
+        'Прорицания',
+        'УзМС',
+        'Древние Руны',
+        'Нумерология'
+      ],
+      5: [
+        'Трансфигурация',
+        'Заклинания',
+        'Зельеварение',
+        'История Магии',
+        'Травология',
+        'ЗоТИ',
+        'Астрономия',
+        'Прорицания',
+        'УзМС',
+        'Древние Руны',
+        'Нумерология'
+      ]
+    };
+
+    const DZ_COLS = ['Дз 1', 'Дз 2', 'Дз 3', 'Дз 4', 'Дз 5'];
+    const LEC_COLS = ['Л1', 'Л2', 'Л3', 'Л4', 'Л5'];
+    const POINTS_STATUSES = ['+', 'ОЛ+', 'ОТ+'];
+
+    // Текущее состояние приложения
+    let state = {
+      course: null,
+      cells: {} // ключ: `${type}|${subject}|${colIndex}` => { status: string, points: number }
+    };
+
+    // Контекст редактируемой ячейки
+    let editingCellKey = null;
+    let selectedModalStatus = '';
+    let confirmCallback = null;
+
+    // Загрузка из localStorage
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.course = parsed.course ? Number(parsed.course) : null;
+            state.cells = parsed.cells && typeof parsed.cells === 'object' ? parsed.cells : {};
+          }
+        }
+      } catch (err) {
+        console.error('Ошибка чтения localStorage:', err);
+      }
+    }
+
+    // Сохранение в localStorage
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Ошибка записи localStorage:', err);
+      }
+    }
+
+    // Подсчёт общего количества баллов
+    function calculateTotalPoints() {
+      let total = 0;
+      for (const key in state.cells) {
+        const cell = state.cells[key];
+        if (cell && POINTS_STATUSES.includes(cell.status)) {
+          const pts = Number(cell.points);
+          if (!Number.isNaN(pts) && pts > 0) {
+            total += pts;
+          }
+        }
+      }
+      return total;
+    }
+
+    // Определение CSS-класса по статусу
+    function getStatusClass(status) {
+      if (status === '+') return 'status-plus';
+      if (status === 'ОЛ+') return 'status-ol';
+      if (status === 'ОТ+') return 'status-ot';
+      if (status === '-') return 'status-minus';
+      return '';
+    }
+
+    // Форматирование текста внутри ячейки
+    function formatCellText(cell) {
+      if (!cell || !cell.status) return '';
+      if (POINTS_STATUSES.includes(cell.status) && cell.points !== '' && cell.points !== null && Number(cell.points) > 0) {
+        return `${cell.status} (${cell.points})`;
+      }
+      return cell.status;
+    }
+
+    // Отрисовка одной таблицы (ДЗ или Лекции)
+    function renderTableBody(tbodyId, type, subjects, colsCount) {
+      const tbody = document.getElementById(tbodyId);
+      tbody.innerHTML = '';
+
+      subjects.forEach((subject) => {
+        const tr = document.createElement('tr');
+
+        const tdSubject = document.createElement('td');
+        tdSubject.className = 'subject-cell';
+        tdSubject.textContent = subject;
+        tr.appendChild(tdSubject);
+
+        for (let i = 0; i < colsCount; i++) {
+          const key = `${type}|${subject}|${i}`;
+          const cellData = state.cells[key] || { status: '', points: 0 };
+
+          const td = document.createElement('td');
+          td.className = `data-cell ${getStatusClass(cellData.status)}`;
+          td.textContent = formatCellText(cellData);
+          td.title = 'Нажмите, чтобы редактировать';
+
+          td.addEventListener('click', () => {
+            openCellModal(type, subject, i);
+          });
+
+          tr.appendChild(td);
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Полная перерисовка интерфейса
+    function renderApp() {
+      const badge = document.getElementById('currentCourseBadge');
+      const totalDisplay = document.getElementById('totalPointsDisplay');
+
+      totalDisplay.textContent = calculateTotalPoints();
+
+      if (!state.course || !SUBJECTS_BY_COURSE[state.course]) {
+        badge.textContent = 'Не выбран';
+        document.getElementById('dzTableBody').innerHTML = '';
+        document.getElementById('lecTableBody').innerHTML = '';
+        return;
+      }
+
+      badge.textContent = `${state.course} курс`;
+      const subjects = SUBJECTS_BY_COURSE[state.course];
+
+      renderTableBody('dzTableBody', 'dz', subjects, DZ_COLS.length);
+      renderTableBody('lecTableBody', 'lec', subjects, LEC_COLS.length);
+    }
+
+    // --- МОДАЛКА ВЫБОРА КУРСА ---
+    const courseModal = document.getElementById('courseModal');
+    const cancelCourseModalBtn = document.getElementById('cancelCourseModalBtn');
+
+    function openCourseModal(allowCancel) {
+      cancelCourseModalBtn.classList.toggle('hidden', !allowCancel);
+      courseModal.classList.remove('hidden');
+      courseModal.classList.add('flex');
+    }
+
+    function closeCourseModal() {
+      courseModal.classList.add('hidden');
+      courseModal.classList.remove('flex');
+    }
+
+    document.querySelectorAll('.course-option-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chosenCourse = Number(btn.dataset.course);
+        const isChanging = state.course !== null;
+
+        if (isChanging && chosenCourse !== state.course) {
+          closeCourseModal();
+          openConfirmModal(
+            'Смена курса',
+            `Вы действительно хотите перейти на ${chosenCourse} курс? Старая таблица и все набранные баллы будут полностью обнулены.`,
+            () => {
+              state.course = chosenCourse;
+              state.cells = {};
+              saveState();
+              renderApp();
+            }
+          );
+          return;
+        }
+
+        state.course = chosenCourse;
+        if (!isChanging) {
+          state.cells = {};
+        }
+        saveState();
+        closeCourseModal();
+        renderApp();
+      });
+    });
+
+    cancelCourseModalBtn.addEventListener('click', closeCourseModal);
+
+    // --- МОДАЛКА ПОДТВЕРЖДЕНИЯ ---
+    const confirmModal = document.getElementById('confirmModal');
+    const confirmModalTitle = document.getElementById('confirmModalTitle');
+    const confirmModalText = document.getElementById('confirmModalText');
+
+    function openConfirmModal(title, text, onConfirm) {
+      confirmModalTitle.textContent = title;
+      confirmModalText.textContent = text;
+      confirmCallback = onConfirm;
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    // --- МОДАЛКА РЕДАКТИРОВАНИЯ ЯЧЕЙКИ ---
+    const cellModal = document.getElementById('cellModal');
+    const cellModalSubtitle = document.getElementById('cellModalSubtitle');
+    const pointsFieldWrapper = document.getElementById('pointsFieldWrapper');
+    const cellPointsInput = document.getElementById('cellPointsInput');
+    const minusNote = document.getElementById('minusNote');
+
+    function updateStatusModalUI() {
+      document.querySelectorAll('.status-choice-btn').forEach((btn) => {
+        const isSelected = btn.dataset.status === selectedModalStatus;
+        btn.classList.toggle('border-indigo-600', isSelected);
+        btn.classList.toggle('bg-indigo-50', isSelected);
+        btn.classList.toggle('border-slate-200', !isSelected);
+      });
+
+      const needsPoints = POINTS_STATUSES.includes(selectedModalStatus);
+      pointsFieldWrapper.classList.toggle('hidden', !needsPoints);
+      minusNote.classList.toggle('hidden', selectedModalStatus !== '-');
+
+      if (needsPoints) {
+        setTimeout(() => cellPointsInput.focus(), 50);
+      } else {
+        cellPointsInput.value = '';
+      }
+    }
+
+    function openCellModal(type, subject, colIndex) {
+      editingCellKey = `${type}|${subject}|${colIndex}`;
+      const colLabel = type === 'dz' ? DZ_COLS[colIndex] : LEC_COLS[colIndex];
+      cellModalSubtitle.textContent = `${subject} — ${colLabel}`;
+
+      const existing = state.cells[editingCellKey] || { status: '', points: '' };
+      selectedModalStatus = existing.status || '';
+      cellPointsInput.value = existing.points > 0 ? existing.points : '';
+
+      updateStatusModalUI();
+      cellModal.classList.remove('hidden');
+      cellModal.classList.add('flex');
+    }
+
+    function closeCellModal() {
+      cellModal.classList.add('hidden');
+      cellModal.classList.remove('flex');
+      editingCellKey = null;
+    }
+
+    document.querySelectorAll('.status-choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedModalStatus = btn.dataset.status;
+        updateStatusModalUI();
+      });
+    });
+
+    document.getElementById('closeCellModalBtn').addEventListener('click', closeCellModal);
+    document.getElementById('cancelCellEditBtn').addEventListener('click', closeCellModal);
+
+    document.getElementById('saveCellEditBtn').addEventListener('click', () => {
+      if (!editingCellKey) return;
+
+      if (!selectedModalStatus) {
+        delete state.cells[editingCellKey];
+      } else if (selectedModalStatus === '-') {
+        state.cells[editingCellKey] = { status: '-', points: 0 };
+      } else {
+        const rawPoints = Number(cellPointsInput.value);
+        const validPoints = !Number.isNaN(rawPoints) && rawPoints > 0 ? Math.floor(rawPoints) : 0;
+        state.cells[editingCellKey] = { status: selectedModalStatus, points: validPoints };
+      }
+
+      saveState();
+      renderApp();
+      closeCellModal();
+    });
+
+    // Закрытие модалок по клику на затемнённый фон
+    cellModal.addEventListener('click', (e) => {
+      if (e.target === cellModal) closeCellModal();
+    });
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) closeConfirmModal();
+    });
+
+    // --- КНОПКИ В ШАПКЕ ---
+    document.getElementById('changeCourseBtn').addEventListener('click', () => {
+      openCourseModal(true);
+    });
+
+    document.getElementById('resetAllBtn').addEventListener('click', () => {
+      openConfirmModal(
+        'Сбросить всё?',
+        'Все заполненные ячейки в таблицах ДЗ и Лекций будут очищены, а общий счёт баллов обнулится. Текущий курс сохранится.',
+        () => {
+          state.cells = {};
+          saveState();
+          renderApp();
+        }
+      );
+    });
+
+    // --- ИНИЦИАЛИЗАЦИЯ ---
+    window.addEventListener('load', () => {
+      loadState();
+      renderApp();
+      if (!state.course) {
+        openCourseModal(false);
+      }
+    });
+  </script>
+</body>
+</html>
